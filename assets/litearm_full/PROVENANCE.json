@@ -1,0 +1,36 @@
+{
+  "reference": "RoboDojo/.cache/assets_ms/Assets/Robots/litearm",
+  "source_files": {
+    "litearm.urdf": "4041b8d29e0e5b2ba47b1c5dc73b7755a2af3f029246557c59fce31d0d028835",
+    "robot_config.yml": "85cbc8a2136172fc8b9ba46b9bf0d0818d957622582a60a10be34506a316076f",
+    "meshes/arm/base_link.STL": "08cf6a4258af41e20787780928813e1c9d608344da704613d88932495392f34e",
+    "meshes/arm/ee_link.STL": "5ddee36ce28df27459cd1783581aa0a4f3262af4f6741718f3da1ac9b9ea85f4",
+    "meshes/arm/joint1.STL": "d552978e38aa6ab4c5f5fd92679c59324aea53bffb5c8c1c4c34a47e0944f4a1",
+    "meshes/arm/joint2.STL": "ef097aa49da8cce7b812f4721d3a1cb08b0875a361550ec530dfef9a366be945",
+    "meshes/arm/joint3.STL": "65e72b9c14855fa02a8d2a844f121b85d12ce5c206efbc0c53b426b8a1abc3fe",
+    "meshes/arm/joint4.STL": "62026fcd82fdd465d289f9396c300b551291be5e39c9f7c659618d66a49805aa",
+    "meshes/arm/joint5.STL": "c76b823af6c4f8741f132e8dcb0adb77e8c37ac569c43eaefb9a52b10b384cb0",
+    "meshes/arm/joint6.STL": "255ec3ce33e69c48ad423c673b49008b2a7cb0608a3048b6f9d21b808c3368a3",
+    "meshes/arm/joint7.STL": "4e702c13c6b72089c762e24dee1e036a44aee397efcad2b88fa14187e6560a5c",
+    "meshes/gripper/base_link.STL": "b2805e9361f799f001959e8839d26c8e460063818afdfb0f57f14010dec07782",
+    "meshes/gripper/gripper_slider_link1.STL": "e2ec33b32731edeb969790d4494e240239df519ebbc9babafcfd43e10697c480",
+    "meshes/gripper/gripper_slider_link2.STL": "83562e8599b7d5b65a48d9bca2e09d4717c4d8507eab13e636023fb1a9644f42"
+  },
+  "gripper_coordinate": "q_pyrua = 0.0425 - q_api",
+  "tcp": "grasp_tcp = PyRUA tcp_link",
+  "initial_qpos": {
+    "joint1": -1.204,
+    "joint2": -0.6622,
+    "joint3": 0.2572,
+    "joint4": -2.957,
+    "joint5": 2.2126,
+    "joint6": 0.437,
+    "joint7": 0.651,
+    "gripper": 0.02
+  },
+  "contact_geometry": {
+    "finger_collision": "separate body and pad boxes; original visual mesh retained",
+    "runtime_validation_mujoco": "3.3.7",
+    "notes": "Contact approximations prevent a single convex hull bridging the concave finger gap. No attachment constraints."
+  }
+}

@@ -1,0 +1,22 @@
+# 运行时生成的数据（训练日志、真机日志、标定结果、相机录制）
+logs/
+outputs/
+MUJOCO_LOG.TXT
+result.json
+
+# 第三方仓库：按 README 自己 clone
+external/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Isaac Lab 第一次加载 URDF 时自动转换的 USD 缓存
+assets/**/*.usd
+
+# README 视频的上传副本（拖进 GitHub 网页编辑器，不进仓库）
+media_upload/
+
+.venv/
+.env*

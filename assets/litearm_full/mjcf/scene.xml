@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="litearm_se_scene">
+  <include file="litearm_gripper.xml" />
+</mujoco>

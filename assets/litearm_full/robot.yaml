@@ -1,0 +1,59 @@
+name: litearm_se_pyrua
+source: mjcf
+model: mjcf/scene.xml
+joints:
+- name: joint1
+  kind: revolute
+  limits_rad:
+  - -2.827
+  - 2.827
+- name: joint2
+  kind: revolute
+  limits_rad:
+  - -1.745
+  - 1.745
+- name: joint3
+  kind: revolute
+  limits_rad:
+  - -2.827
+  - 2.827
+- name: joint4
+  kind: revolute
+  limits_rad:
+  - -3.089
+  - 0.035
+- name: joint5
+  kind: revolute
+  limits_rad:
+  - -2.827
+  - 2.827
+- name: joint6
+  kind: revolute
+  limits_rad:
+  - -1.571
+  - 1.571
+- name: joint7
+  kind: revolute
+  limits_rad:
+  - -1.571
+  - 1.571
+- name: gripper
+  kind: prismatic
+  limits_m:
+  - 0.0
+  - 0.0425
+eef_site: grasp_tcp
+initial_qpos:
+  joint1: -1.204
+  joint2: -0.6622
+  joint3: 0.2572
+  joint4: -2.957
+  joint5: 2.2126
+  joint6: 0.437
+  joint7: 0.651
+  gripper: 0.02
+has_gripper: true
+notes: 'PyRUA deployed LiteArm SE geometry and FK. grasp_tcp aliases tcp_link: +X
+  approach, +Y finger axis. gripper is per-finger opening; physical PyRUA slider =
+  0.0425 - gripper. Nominal commanded total opening = 2*gripper; CAD pad clearance
+  is not a calibration.'
