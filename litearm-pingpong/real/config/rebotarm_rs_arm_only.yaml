@@ -1,0 +1,141 @@
+# Arm-only copy of external/reBotArm_control_py/config/rebotarm_rs.yaml (generated): the gripper group and
+# motor 7 are removed, so the SDK never connects, enables or commands the gripper motor (the paddle bridge
+# locks the gripper; see docs/en/01_hardware.md). Gains, ids and CAN settings are the SDK's.
+urdf_path: external/reBotArm_control_py/urdf/RS/urdf/ReBot_Arm_RS.urdf
+end_effector_frame: gripper_end
+arm_control_mode: mit
+channel: can0
+rate: 500
+groups:
+  arm:
+    joints:
+    - joint1
+    - joint2
+    - joint3
+    - joint4
+    - joint5
+    - joint6
+joints:
+- name: joint1
+  motor_id: 1
+  feedback_id: 253
+  model: rs-06
+  vendor: robstride
+  MIT:
+    kp: 50.0
+    kd: 3.0
+  POS_VEL:
+    vel_kp: 12.0
+    vel_ki: 0.1
+    pos_kp: 13.0
+    vlim: 10.0
+- name: joint2
+  motor_id: 2
+  feedback_id: 253
+  model: rs-06
+  vendor: robstride
+  MIT:
+    kp: 150.0
+    kd: 10.0
+  POS_VEL:
+    vel_kp: 14.0
+    vel_ki: 0.1
+    pos_kp: 16.0
+    vlim: 10.0
+- name: joint3
+  motor_id: 3
+  feedback_id: 253
+  model: rs-06
+  vendor: robstride
+  MIT:
+    kp: 150.0
+    kd: 10.0
+  POS_VEL:
+    vel_kp: 14.0
+    vel_ki: 0.1
+    pos_kp: 14.0
+    vlim: 10.0
+- name: joint4
+  motor_id: 4
+  feedback_id: 253
+  model: rs-00
+  vendor: robstride
+  MIT:
+    kp: 50.0
+    kd: 5.0
+  POS_VEL:
+    vel_kp: 5.0
+    vel_ki: 0.1
+    pos_kp: 20.0
+    vlim: 10.0
+- name: joint5
+  motor_id: 5
+  feedback_id: 253
+  model: rs-00
+  vendor: robstride
+  MIT:
+    kp: 50.0
+    kd: 4.0
+  POS_VEL:
+    vel_kp: 4.0
+    vel_ki: 0.1
+    pos_kp: 10.0
+    vlim: 10.0
+- name: joint6
+  motor_id: 6
+  feedback_id: 253
+  model: rs-00
+  vendor: robstride
+  MIT:
+    kp: 50.0
+    kd: 4.0
+  POS_VEL:
+    vel_kp: 4.0
+    vel_ki: 0.1
+    pos_kp: 10.0
+    vlim: 10.0
+gravity_compensation:
+  kp: 1.5
+  kd: 1.0
+  tau_scale:
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  transition_duration: 0.5
+  profiles:
+    basic:
+      kp: 15.0
+      kd: 2.5
+      tau_scale:
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      transition_duration: 0.5
+      log_every: 20
+    velocity_lock:
+      kp: 8.0
+      kd: 1.0
+      ki: 1.0
+      integral_limit: 0.3
+      tau_scale:
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 1.0
+      transition_duration: 0.5
+      linear_release_threshold: 0.04
+      angular_release_threshold: 0.08
+      linear_lock_threshold: 0.02
+      angular_lock_threshold: 0.04
+      lock_settle_duration: 0.15
+      velocity_filter_time_constant: 0.03
+      max_valid_sample_dt: 0.1
+      log_every: 20

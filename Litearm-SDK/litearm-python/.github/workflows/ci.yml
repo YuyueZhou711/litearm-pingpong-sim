@@ -1,0 +1,70 @@
+# 测试门禁。
+#
+# 跑在 PR 与默认分支的 push 上。仓库保留一套最小离线测试：公开 API、错误层级、
+# 位姿数学和 FakeTransport 会话；它不连接真机。
+# ⚠ CI 里**绝不**设 LITEARM_LIVE —— 那会去开 /dev/ttyACM0 连真机。
+# 测试单独成 workflow: 它跑在 PR 上, 而 release workflow 跑在默认分支的 push 上。
+# 两者混在一起会让「发布坏了」和「PR 坏了」互相挡住。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true # 被取代的 PR 运行没有意义
+
+jobs:
+  # job id 沿用 `test`: 分支保护可能按 `test (3.x)` 这个 check 名要求合并。
+  test:
+    name: test (${{ matrix.python-version }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyproject 声明 requires-python >= 3.9; 取 3.10/3.13 两端。
+        python-version: ["3.10", "3.13"]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # 安装后先跑最小离线测试，再验证构建。
+      - name: Install
+        run: pip install -e .
+
+      - name: Import smoke
+        run: python -c "import litearm; print(litearm.__version__)"
+
+      - name: Test
+        run: python -m unittest discover -s tests -v
+
+      # release workflow 只在合进默认分支之后才打包, 那时 tag 和 GitHub Release
+      # 都已经生成 —— 构建到那一步才炸, 等于白烧一个版本号。在这里先构建一次,
+      # 让坏掉的 pyproject.toml 挡在 PR 上。
+      # 这里**不**改写版本号: 要验的就是当前树能不能构建, 版本由 tag 决定是
+      # release workflow 的事。
+      - name: Build the package
+        run: |
+          pip install --upgrade build
+          python -m build
+
+  gate:
+    name: test
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Confirm all matrix jobs passed
+        run: echo "All test matrix jobs passed."
+
