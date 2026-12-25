@@ -82,24 +82,30 @@ OFFSETS = [
 ]
 
 
-def plan_calibration_targets(pose: arm_cfg.LiteArmPose, camera_facing=False) -> list[tuple[tuple[float, float, float], np.ndarray]]:
+def plan_calibration_targets(pose: arm_cfg.LiteArmPose, camera_facing=False,
+                             tilt_deg: tuple[float, float] | None = None) -> list[tuple[tuple[float, float, float], np.ndarray]]:
     """Keep the ball grid fixed when tilting the face for the oblique D435i."""
     face_rot = np.eye(3)
-    if camera_facing:
+    if tilt_deg is not None:
+        roll, pitch = np.radians(tilt_deg)
+        face_rot = cv2.Rodrigues(np.array([0., pitch, 0.]))[0] @ cv2.Rodrigues(np.array([roll, 0., 0.]))[0]
+    elif camera_facing:
         # Tilt the hitting face toward the oblique D435i. Keep the Rx180 mount fixed.
         roll, pitch = np.radians([20.0, 25.0])
         face_rot = cv2.Rodrigues(np.array([0., pitch, 0.]))[0] @ cv2.Rodrigues(np.array([roll, 0., 0.]))[0]
     tcp_rot = face_rot @ arm_cfg.TCP_TO_FACE_ROT.T
     targets: list[tuple[tuple[float, float, float], np.ndarray]] = []
-    q_seed = pose.ready.copy()
+    q_center: np.ndarray | None = None
     for off in OFFSETS:
         ball_goal = arm_cfg.READY_CENTER + np.asarray(off) + [0., 0., R_BALL]
         face_goal = ball_goal - R_BALL * face_rot[:, 2]
         tcp_goal = face_goal - tcp_rot @ arm_cfg.TCP_TO_FACE
-        q_sol, res = pose.ik.solve(q_seed, tcp_goal, tcp_rot, iters=60)
+        seed = pose.ready.copy() if q_center is None else q_center.copy()
+        q_sol, res = pose.ik.solve(seed, tcp_goal, tcp_rot, iters=60)
         if np.linalg.norm(res) < 1e-4:
+            if q_center is None:
+                q_center = q_sol.copy()
             targets.append((off, q_sol))
-            q_seed = q_sol
         else:
             print(f"  [skip] unreachable offset {off} (residual={np.linalg.norm(res):.4f})")
     return targets
@@ -360,8 +366,9 @@ def solve_and_save(rows, d435_intr, top_intr, up_c, d435_factory, out_path: Path
 
     sols = {}
     for name, intr in (("d435", d435_intr), ("top", top_intr)):
-        P = [np.array(r["P"]) for r in rows if r.get(name)]
-        uv = [np.array([r[name]["u"], r[name]["v"]]) for r in rows if r.get(name)]
+        obs_rows = [r for r in rows if r.get(name)]
+        P = [np.array(r["P"]) for r in obs_rows]
+        uv = [np.array([r[name]["u"], r[name]["v"]]) for r in obs_rows]
         if len(P) < 6:
             if name == "d435":
                 print(f"[ERROR] {name}: only {len(P)} detections (need >= 6)")
@@ -380,6 +387,12 @@ def solve_and_save(rows, d435_intr, top_intr, up_c, d435_factory, out_path: Path
         print(f"[{name}] {len(P)} pts (inliers {len(inl)}): reproj med={np.median(e):.2f}px max={e.max():.2f}px | "
               f"LOO med={np.nanmedian(e_mm):.2f}mm max={np.nanmax(e_mm):.2f}mm | "
               f"cam_pos=({C[0]:+.3f}, {C[1]:+.3f}, {C[2]:+.3f}) m")
+        inl_set = set(int(x) for x in inl)
+        for idx_p, (rp, em) in enumerate(zip(e, e_mm)):
+            if rp > 1.8 or em > 2.2 or idx_p not in inl_set:
+                off = obs_rows[idx_p]["offset"]
+                print(f"   pt {obs_rows[idx_p]['k'] + 1:2d} off=({off[0]*100:+.0f},{off[1]*100:+.0f},{off[2]*100:+.0f})cm: "
+                      f"reproj={rp:.2f}px LOO={em:.2f}mm inlier={idx_p in inl_set}")
         out = {
             "K": K.tolist(),
             "dist": np.asarray(dist).ravel().tolist(),
@@ -450,6 +463,10 @@ def solve_and_save(rows, d435_intr, top_intr, up_c, d435_factory, out_path: Path
         raise RuntimeError("D435i fit or central ball observation missing. Calibration not published.")
     if truth is None and (res["d435"]["n_inliers"] < 8 or not np.isfinite(res["d435"]["loo_mm_max"])
                           or res["d435"]["loo_mm_max"] > 3.0):
+        if ir_reference is not None:
+            dbg = ir_reference.with_name("failed_calib.json")
+            dbg.write_text(json.dumps(res, indent=2) + "\n")
+            print(f"Saved diagnostic failed calibration -> {dbg}")
         raise RuntimeError("D435i validation failed. Calibration not published.")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     pending = out_path.with_suffix(".tmp")
@@ -518,6 +535,8 @@ def main() -> None:
     parser.add_argument("--require-grip", action="store_true", help="Compatibility flag. Real runs always check LiteGrip.")
     parser.add_argument("--camera-facing", action="store_true",
                         help="Tilt the Rx180 red face toward the +X/-Y camera")
+    parser.add_argument("--tilt-deg", default=None,
+                        help="Optional custom face tilt 'roll,pitch' in deg toward camera (e.g. '-25,0' for +Y camera)")
     parser.add_argument("--top-device", type=int, default=None, help="Explicit /dev/videoN for optional top camera")
     parser.add_argument("--face-layer-mm", type=float, default=0.0, help="Extra tape/sheet thickness on paddle face (mm)")
     parser.add_argument("--calib", type=Path, default=CALIB_FILE, help="Optional level offset JSON")
@@ -529,8 +548,16 @@ def main() -> None:
     if not 0 < args.speed <= MAX_RAMP_SPEED:
         parser.error(f"--speed must be in (0, {MAX_RAMP_SPEED}] rad/s")
 
+    tilt_deg = None
+    if args.tilt_deg is not None:
+        parts = [float(x) for x in args.tilt_deg.split(",")]
+        if len(parts) != 2:
+            parser.error("--tilt-deg must be 'roll,pitch'")
+        tilt_deg = (parts[0], parts[1])
+        args.camera_facing = True
+
     pose, _ = load_model_pose()
-    targets = plan_calibration_targets(pose, args.camera_facing)
+    targets = plan_calibration_targets(pose, args.camera_facing, tilt_deg=tilt_deg)
     print(f"Planned {len(targets)}/{len(OFFSETS)} reachable 7-DOF calibration poses around READY_CENTER.")
     if len(targets) < 10:
         raise RuntimeError(f"Too few reachable calibration poses: {len(targets)}")
@@ -661,6 +688,7 @@ def main() -> None:
         ir_reference = frames_dir / "ready_ir.png"
         if ir0_frame is None or not cv2.imwrite(str(ir_reference), ir0_frame):
             raise RuntimeError("Could not save IR calibration reference")
+        (frames_dir / "raw_points.json").write_text(json.dumps(rows, indent=2) + "\n")
         res = solve_and_save(rows, (d435.K, d435.dist), top_intr, up_c, d435_factory,
                              args.out, level_offset, face_layer, camera_facing=args.camera_facing,
                              ir_reference=ir_reference)

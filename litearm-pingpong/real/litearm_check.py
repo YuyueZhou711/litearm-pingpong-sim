@@ -73,10 +73,11 @@ def main() -> None:
         print("\nFirmware joint parameters (vs model URDF limits & ready ± window):")
         print("  Joint |    kp |   kd | tau_max |   fw [q_min, q_max]  | model [q_min, q_max] | ready margin")
         jparams = arm.params.all_joint_params()
-        win = float(arm_cfg.BOUNCE_SPAN)
+        spans = np.broadcast_to(np.asarray(arm_cfg.BOUNCE_SPAN, dtype=float), (7,))
         for idx, jp in enumerate(jparams):
             lo_m, hi_m = model_limits[idx]
             r = float(pose.ready[idx])
+            win = float(spans[idx])
             margin = min((r - win) - jp.q_min, jp.q_max - (r + win))
             flag = "OK" if margin >= 0.0 else "EXCEEDS FW LIMIT!"
             print(f"   J{idx + 1}   | {jp.kp:5.1f} | {jp.kd:4.1f} | {jp.tau_max:7.2f} | "

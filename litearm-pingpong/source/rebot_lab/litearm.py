@@ -42,7 +42,11 @@ TCP_TO_FACE = TCP_TO_FACE_ROT @ np.array([0.1237, 0.0, FACE_THICKNESS / 2])  # [
 READY_CENTER = np.array([0.44, 0.0, 0.36])
 MAX_SPEED = 1.0  # rad/s, command slew rate ceiling for simulation and deployment
 MAX_MEASURED_SPEED = 1.8  # rad/s, measured velocity watchdog (matches RealLiteArmDriver under factory PD gains)
-BOUNCE_SPAN = 0.065  # rad about ready, per axis
+# Per-joint action window around ready (rad): expanded on J2/J3/J4/J7 to unlock +-5.5 cm level X reach
+# (10.5 cm total vs legacy 4.3 cm) and +-10 deg pitch/roll, with all 128 extreme corners collision-free
+# (min paddle z = 0.120 m, min joint margin >= 0.35 rad to pose.window).
+LEGACY_BOUNCE_SPAN = 0.065
+BOUNCE_SPAN = np.array([0.10, 0.20, 0.16, 0.15, 0.10, 0.10, 0.16])  # rad about ready, per joint
 LIMIT_MARGIN = 0.08  # rad, leave travel for tracking transients
 # Factory MIT gains and torque limits read from physical LiteArm SE (firmware Litearm1.14.0-7J).
 REAL_KP = (400.0, 400.0, 300.0, 300.0, 50.0, 50.0, 50.0)

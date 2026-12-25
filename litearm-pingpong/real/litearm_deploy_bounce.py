@@ -72,7 +72,7 @@ def _load_ekf_module():
 _ekf_mod = _load_ekf_module()
 BallEKF, Paddle = _ekf_mod.BallEKF, _ekf_mod.Paddle
 
-DEFAULT_POLICY = ROOT / "deploy" / "policies" / "litearm_bounce_penhold139g_rx180_400.npz"
+DEFAULT_POLICY = ROOT / "deploy" / "policies" / "litearm_bounce_penhold139g_rx180_v3_7750.npz"
 CALIB_FILE = ROOT / "logs" / "litearm" / "real_calib.json"
 LOG_DIR = ROOT / "logs" / "litearm" / "deploy"
 BALL = spec.BOUNCE
@@ -413,12 +413,25 @@ def check_camera_calibration(path: Path) -> None:
         raise RuntimeError("Missing or incompatible Rx180 camera calibration. Run litearm_calibrate_cams.py.")
 
 
+def policy_bounce_span(policy_path: Path) -> np.ndarray:
+    """Resolve the exact 7-DOF action span embedded in .npz metadata, falling back safely for legacy checkpoints."""
+    with np.load(policy_path) as z:
+        if "bounce_span" in z.files:
+            span = np.asarray(z["bounce_span"], dtype=float).reshape(7)
+            return span
+    legacy_tags = ("rx180_400", "realgains_699", "139g_500", "penhold139g_500", "bounce_79")
+    if any(tag in policy_path.name for tag in legacy_tags):
+        return np.full(7, arm_cfg.LEGACY_BOUNCE_SPAN, dtype=float)
+    return np.broadcast_to(np.asarray(arm_cfg.BOUNCE_SPAN, dtype=float), (7,)).copy()
+
+
 def run_mujoco_episodes(driver: LiteArmMujocoDriver, actor: NumpyMLPPolicy, pose: arm_cfg.LiteArmPose,
                         episodes: int, max_s: float, max_speed: float, mode: str,
                         sim_noise: bool, rest_start: bool, seed: int,
-                        action_scale: float = 1.0) -> None:
+                        action_scale: float = 1.0, bounce_span: np.ndarray | None = None) -> None:
     rng = np.random.default_rng(seed)
-    limits = np.column_stack((pose.ready - arm_cfg.BOUNCE_SPAN, pose.ready + arm_cfg.BOUNCE_SPAN))
+    span = np.broadcast_to(arm_cfg.BOUNCE_SPAN, (7,)) if bounce_span is None else bounce_span
+    limits = np.column_stack((pose.ready - span, pose.ready + span))
     ema = EmaJointTargets(limits, BALL.EMA_ALPHA)
     steps = int(round(max_s / spec.CONTROL_DT))
     rate = spec.CONTROL_DT * max_speed
@@ -549,11 +562,13 @@ def run_real_episodes(driver: RealLiteArmDriver, actor: NumpyMLPPolicy, pose: ar
                       ray_sigma_mm: float = DEFAULT_RAY_SIGMA_MM,
                       drop_vxy_max: float | None = DEFAULT_DROP_VXY_MAX,
                       learn_static_s: float = 3.0,
-                      action_scale: float = 0.85) -> None:
+                      action_scale: float = 0.85,
+                      bounce_span: np.ndarray | None = None) -> None:
     if rest_start:
         raise RuntimeError("真机静球自启（--rest-start）已暂停锁定：等待补齐可证明无人进入运动范围的安全联锁。")
     src = UdpBallSource(udp_port)
-    limits = np.column_stack((pose.ready - arm_cfg.BOUNCE_SPAN, pose.ready + arm_cfg.BOUNCE_SPAN))
+    span = np.broadcast_to(arm_cfg.BOUNCE_SPAN, (7,)) if bounce_span is None else bounce_span
+    limits = np.column_stack((pose.ready - span, pose.ready + span))
     ema = EmaJointTargets(limits, BALL.EMA_ALPHA)
     pad_hist = PaddleHistory(pose, level_offset)
     rate = spec.CONTROL_DT * max_speed
@@ -678,7 +693,7 @@ def run_real_episodes(driver: RealLiteArmDriver, actor: NumpyMLPPolicy, pose: ar
                             reason = "ball below paddle"
                         elif np.linalg.norm(bpos[:2] - arm_cfg.READY_CENTER[:2]) > OUT_OF_REACH_M:
                             reason = "ball out of reach"
-                        elif t_wall - ep_t0 >= max_s:
+                        elif max_s > 0 and t_wall - ep_t0 >= max_s:
                             reason = "time"
 
                     if active and not reason:
@@ -731,7 +746,7 @@ def main() -> None:
     parser.add_argument("--port", default=None, help="Real LiteArm serial device or tcp://host:port")
     parser.add_argument("--udp-port", type=int, default=9870, help="UDP port for tools/ball_stream.py")
     parser.add_argument("--episodes", type=int, default=3)
-    parser.add_argument("--max-s", type=float, default=35.0, help="Max duration per ball (s)")
+    parser.add_argument("--max-s", type=float, default=35.0, help="Max duration per ball in seconds (<= 0 = unlimited)")
     parser.add_argument("--max-speed", type=float, default=DEFAULT_DEPLOY_SPEED,
                         help=f"Joint target slew limit rad/s (default {DEFAULT_DEPLOY_SPEED}, max {MAX_DEPLOY_SPEED})")
     parser.add_argument("--action-scale", type=float, default=0.85,
@@ -774,6 +789,7 @@ def main() -> None:
         parser.error("--learn-static-s must be >= 0")
 
     actor = NumpyMLPPolicy(args.policy)
+    bounce_span = policy_bounce_span(args.policy)
     pose, _ = load_model_pose()
     level_offset = np.zeros(7)
     if args.backend == "real":
@@ -782,8 +798,10 @@ def main() -> None:
         check_camera_calibration(ROOT / "logs" / "calib" / "cams_to_base.json")
         level_offset = load_level_offset(args.calib, pose.ready)
         print("LiteGrip:", check_grip())
+    max_s_str = "unlimited" if args.max_s <= 0 else f"{args.max_s:.0f}s"
     print(f"Policy: {args.policy.name} | backend={args.backend} | mode={args.mode} | "
-          f"max_speed={args.max_speed} rad/s | action_scale={args.action_scale:.2f} | max_s={args.max_s:.0f}s")
+          f"max_speed={args.max_speed} rad/s | action_scale={args.action_scale:.2f} | max_s={max_s_str} | "
+          f"span={np.round(bounce_span, 3).tolist()}")
     if np.any(level_offset != 0):
         print(f"Loaded leveling offset (deg): {np.round(np.degrees(level_offset), 2)}")
 
@@ -809,13 +827,15 @@ def main() -> None:
                               ray_sigma_mm=args.ray_sigma_mm,
                               drop_vxy_max=args.drop_vxy_max,
                               learn_static_s=args.learn_static_s,
-                              action_scale=args.action_scale)
+                              action_scale=args.action_scale,
+                              bounce_span=bounce_span)
     else:
         driver = LiteArmMujocoDriver(with_ball=True, max_joint_speed=args.max_speed, realtime=args.realtime)
         with driver:
             run_mujoco_episodes(driver, actor, pose, args.episodes, args.max_s, args.max_speed,
                                 args.mode, args.sim_noise, args.rest_start, args.seed,
-                                action_scale=args.action_scale)
+                                action_scale=args.action_scale,
+                                bounce_span=bounce_span)
 
 
 if __name__ == "__main__":

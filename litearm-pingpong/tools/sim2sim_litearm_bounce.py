@@ -31,7 +31,7 @@ class BounceControl:
         self.ema = EmaJointTargets(limits, BALL.EMA_ALPHA)
         self.ema.reset(ready)
 
-    def step(self, q, dq, measured, previous_target, q_noise=None, dq_noise=None):
+    def step(self, q, dq, measured, previous_target, q_noise=None, dq_noise=None, max_speed=None):
         q_obs = q - self.ready - (self.bias if self.hidden_bias else 0.0)
         if q_noise is not None:
             q_obs = q_obs + q_noise
@@ -43,7 +43,7 @@ class BounceControl:
             raise ValueError("Expected seven finite actions")
         filtered = self.ema(np.clip(action, -1, 1))
         desired = np.clip(filtered + self.bias, self.ema.lower, self.ema.upper)
-        rate = spec.CONTROL_DT * arm.MAX_SPEED
+        rate = spec.CONTROL_DT * (arm.MAX_SPEED if max_speed is None else float(max_speed))
         return previous_target + np.clip(desired - previous_target, -rate, rate)
 
 
@@ -53,16 +53,21 @@ def check_export(trace, actor):
     expected = trace["actions"][trace["active"]]
     max_action_error = max(float(np.max(np.abs(actor(x) - y))) for x, y in zip(inputs, expected))
     hidden = bool(trace["hidden_bias"]) if "hidden_bias" in trace else False
+    q_inits = trace["q_init"] if "q_init" in trace else None
+    rates = trace["target_rate_env"] if "target_rate_env" in trace else None
     max_ctrl_error = 0.0
     for i, active in enumerate(trace["active"]):
         policy = BounceControl(trace["ready"], trace["bias"][i], actor, hidden_bias=hidden)
-        ctrl = trace["ready"].astype(np.float64)
+        q0 = q_inits[i].astype(np.float64) if q_inits is not None else trace["ready"].astype(np.float64)
+        policy.ema.reset(q0)
+        ctrl = q0.copy()
+        sp = float(rates[i]) if rates is not None else None
         for obs, ref in zip(trace["obs"][i, active], trace["ctrl"][i, active]):
             max_ctrl_error = max(max_ctrl_error, float(np.max(np.abs(ctrl - ref))))
             measured = obs[14:20].astype(np.float64)
             measured[:3] += arm.READY_CENTER
             q = obs[:7].astype(np.float64) + policy.ready + (policy.bias if hidden else 0.0)
-            ctrl = policy.step(q, obs[7:14], measured, ctrl)
+            ctrl = policy.step(q, obs[7:14], measured, ctrl, max_speed=sp)
     if max_action_error > 1e-4 or max_ctrl_error > 1e-4:
         raise ValueError(f"Export mismatch: action={max_action_error}, control={max_ctrl_error}")
     return dict(samples=len(inputs), max_action_error=max_action_error, max_target_error_rad=max_ctrl_error)
@@ -188,8 +193,8 @@ def load_inputs(path, policy):
         trace = dict(data)
     pose = arm.LiteArmPose(model.jnt_range[:7])
     np.testing.assert_allclose(trace["ready"], pose.ready, atol=1e-6)
-    np.testing.assert_allclose([trace["span"], trace["target_rate"], trace["alpha"]],
-                               [arm.BOUNCE_SPAN, arm.MAX_SPEED, BALL.EMA_ALPHA])
+    np.testing.assert_allclose(np.broadcast_to(trace["span"], (7,)), np.broadcast_to(arm.BOUNCE_SPAN, (7,)))
+    np.testing.assert_allclose([trace["target_rate"], trace["alpha"]], [arm.MAX_SPEED, BALL.EMA_ALPHA])
     if trace["noise"].ndim != 3 or trace["noise"].shape[2] != 6:
         raise ValueError("Expected (episodes, ticks, 6) Newton noise sequence")
     return model, actor, trace

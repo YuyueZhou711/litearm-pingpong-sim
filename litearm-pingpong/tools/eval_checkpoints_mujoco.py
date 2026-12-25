@@ -41,10 +41,17 @@ def load_actor(path: Path) -> torch.nn.Sequential:
     idx = sorted({int(k[len(prefix):].split(".")[0]) for k in sd if k.startswith(prefix) and k.endswith(".weight")})
     layers: list[torch.nn.Module] = []
     for n, i in enumerate(idx):
-        w, b = sd[f"{prefix}{i}.weight"], sd[f"{prefix}{i}.bias"]
+        w = sd[f"{prefix}{i}.weight"].clone().to(torch.float64)
+        b = sd[f"{prefix}{i}.bias"].clone().to(torch.float64)
+        if n == 0 and "obs_normalizer._mean" in sd and "obs_normalizer._std" in sd:
+            mean = sd["obs_normalizer._mean"].reshape(-1).to(torch.float64)
+            std = sd["obs_normalizer._std"].reshape(-1).to(torch.float64)
+            scale = 1.0 / (std + 1e-2)  # RSL-RL EmpiricalNormalization default eps
+            w = w * scale[None, :]
+            b = b - w @ mean
         lin = torch.nn.Linear(w.shape[1], w.shape[0])
-        lin.weight.data.copy_(w)
-        lin.bias.data.copy_(b)
+        lin.weight.data.copy_(w.to(torch.float32))
+        lin.bias.data.copy_(b.to(torch.float32))
         layers.append(lin)
         if n < len(idx) - 1:
             layers.append(torch.nn.ELU())

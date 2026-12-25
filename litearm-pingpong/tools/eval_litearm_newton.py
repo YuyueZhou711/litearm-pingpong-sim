@@ -21,12 +21,14 @@ def evaluate(env, actor, seed, bounce_trace=None):
         # Copy before autoreset can replace episode parameters. Retain the actual
         # measurement residual, so the other solver can add it to its own state.
         initial = dict(seed=seed, ready=env.ready.cpu().numpy(), bias=env.bias.cpu().numpy().copy(),
+                       q_init=env.q[:, :7].cpu().numpy().copy(),
+                       target_rate_env=env.ep_target_rate[:, 0].cpu().numpy().copy(),
                        ball_bias=env.ball_bias.cpu().numpy().copy(),
                        delay=env.obs_delay.cpu().numpy().copy(),
                        cmd_delay=env.cmd_delay[:, 0].cpu().numpy().copy(),
                        hidden_bias=bool(env.cfg.hidden_bias),
                        ball=env.prev_ball.cpu().numpy().copy(),
-                       span=env.span, target_rate=env.cfg.target_rate, alpha=env.alpha)
+                       span=env.span_np, target_rate=env.cfg.target_rate, alpha=env.alpha)
         frames = []
         dropped_frames = []
         joint_noise_frames = []
@@ -118,6 +120,7 @@ def main():
         parser.error("--bounce-trace requires one bounce checkpoint")
     wp.config.log_level = wp.LOG_WARNING
     cfg = LiteReturnCfg() if args.task == "return" else LiteBounceCfg()
+    cfg.curriculum = False
     cfg.scene.num_envs = args.num_envs
     if args.target_rate is not None:
         cfg.target_rate = args.target_rate

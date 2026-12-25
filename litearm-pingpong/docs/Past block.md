@@ -1,4 +1,18 @@
-# LiteArm Pingpong 当前瓶颈分析
+# LiteArm Pingpong 过去的阻塞（已解决）
+
+> **状态**：**已解决**（2026-12-23，于 2026-12-24 归档更名自 `Current Bottleneck.md`）。
+> 本文档记录的 `2026-12-22 18:01`（`0.75 rad/s`，EP3 `3.42 s / 7 reb / 2 hits`）五大瓶颈已全部处理并在 `2026-12-23 11:43` Live 实测中验证：
+> - `0.75 rad/s` 限速饱和 → 已提速至 `1.0 rad/s` 并加 `--action-scale 0.85`（峰值倾角 `11.04° → 7.45–9.21°`）；
+> - 严重横向漂移断链 → 最佳回合提升至 **`22.1 s / 65 reb / 33 hits`** 与 **`21.4 s / 63 reb / 33 hits`**（5 回合总计 `58.8 s / 168 reb / 89 hits`）；
+> - 单次 `track reset` 直接中止 → 已改为仅计数不中止（保留 `BALL_LOST_TIMEOUT=0.300 s` / `below paddle` / `out of reach`）；
+> - 等待期单帧 `0.15°` 倾角误中止 → 已改为 `check_wait_tilt()`（硬上限 `0.50°`，或连续 `10` tick > `LEVEL_TOLERANCE_DEG=0.20°`）；
+> - `LiteGrip` 旧 `55°C` 阈值及残留进程 → 已改为 `MAX_TEMP_C = 80°C`，无残留进程；并完成 `learn_static` 防误拉黑、椭圆中心 + 极线 NCC 救回裂球、置顶 `ball_stream` 等优化。
+>
+> **后续冲击 30 s+ 的新目标与残余 `-y` 偏移问题见 [HANDOFF.md](HANDOFF.md)。**
+
+---
+
+# LiteArm Pingpong 当前瓶颈分析（历史归档）
 
 > 数据来源：2026-12-22 真机 Live 测试日志与当日对话分析
 > 对应最新有效成绩：`logs/litearm/deploy/bounce_live_20261222_180128.csv`（0.75 rad/s，EP3 单球 3.42 s / 7 次反弹 / 最高 21.5 cm）

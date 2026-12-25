@@ -20,7 +20,13 @@ from rebot_lab.policy_io import NumpyMLPPolicy  # noqa: E402
 
 
 def main() -> None:
-    src = Path(sys.argv[1])
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("src", type=Path)
+    parser.add_argument("--bounce-span", type=str, default=None,
+                        help="Optional comma-separated per-joint bounce span (rad) to embed as metadata")
+    args = parser.parse_args()
+    src = args.src
     m = onnx.load(str(src))
     init = {i.name: numpy_helper.to_array(i) for i in m.graph.initializer}
     W, b = [], []
@@ -40,7 +46,10 @@ def main() -> None:
     if len(acts) != len(W) - 1:
         raise SystemExit("expected an ELU after every layer but the last")
     out = src.with_suffix(".npz")
-    np.savez(out, **{f"W{i}": w for i, w in enumerate(W)}, **{f"b{i}": x for i, x in enumerate(b)})
+    payload = {**{f"W{i}": w for i, w in enumerate(W)}, **{f"b{i}": x for i, x in enumerate(b)}}
+    if args.bounce_span:
+        payload["bounce_span"] = np.array([float(v) for v in args.bounce_span.split(",")], dtype=np.float64)
+    np.savez(out, **payload)
     try:
         import onnxruntime as ort
     except ModuleNotFoundError as exc:

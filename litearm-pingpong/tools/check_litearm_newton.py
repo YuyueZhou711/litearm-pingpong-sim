@@ -50,7 +50,7 @@ def compare_actions(env):
     data = reset(model, q)
     checks = MotionChecks(model)
     target = q.copy()
-    ema = EmaJointTargets(np.column_stack((q - env.span, q + env.span)), env.alpha)
+    ema = EmaJointTargets(np.column_stack((q - env.span_np, q + env.span_np)), env.alpha)
     ema.reset(q)
     errors = []
     # Short pulses in opposite directions. Keep the ball in free flight.
@@ -108,7 +108,7 @@ def check_resets(env):
     new = torch.cat((env.q, env.v, env.ctrl, env.face, env.bias), dim=1)
     if not torch.equal(old[1::2], new[1::2]) or (old[ids, 7:10] == new[ids, 7:10]).all(dim=1).any():
         raise RuntimeError("Partial reset failed to isolate worlds")
-    if not torch.equal(env.ctrl[ids], env.ready.expand(len(ids), 7)):
+    if not torch.equal(env.ctrl[ids], env.q[ids, :7]):
         raise RuntimeError("Stale controls after reset")
     counts = torch.zeros_like(env.episode_length_buf)
     max_speed = 0.
@@ -117,7 +117,7 @@ def check_resets(env):
         counts += done | timeout
         if not all(torch.isfinite(tensor).all() for tensor in (env.q, env.v, reward, *obs.values())):
             raise FloatingPointError("Non-finite state, reward or observation")
-        if (env.ctrl - env.ready).abs().max() > env.span + 1e-4:
+        if ((env.ctrl - env.ready).abs() > env.span + 1e-4).any():
             raise RuntimeError("Action exceeded training window")
         max_speed = max(max_speed, float(env.tick_peak.max()))
     if not counts.all():
